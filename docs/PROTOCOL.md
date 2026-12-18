@@ -1,103 +1,103 @@
-# Pixy-generation protocol memo (PIX-DT181-PU0 / PIX-DT141-PU0)
+# Pixy 世代 プロトコルメモ（PIX-DT181-PU0 / PIX-DT141-PU0）
 
-Evidence grades: **confirmed** = measured on a real unit or read from code that
-runs it; **code** = read from the official host library's machine code;
-**deduced** = logical consequence of the code, not measured.
+根拠の強さ: **実機確認** = 実機で測った／動くコードで確認した、
+**コード確認** = 公式ホストライブラリの機械語を読んだ、
+**推論** = コードからの論理的帰結で未測定。
 
-## USB device (DT181, real unit, confirmed 2026-12-18 on )
+## USB デバイス（DT181、実機確認 2026-12-18・）
 
-- VID:PID `06b8:102b`, bcdDevice 0.01, iManufacturer "PIXELA CORPORATION",
-  iProduct "PIXELA HDTV Capture USB Device", no iSerial.
-- 1 interface, 2 altsettings, 5 endpoints, all wMaxPacketSize 512 (USB 2.0 HS):
+- VID:PID `06b8:102b`、bcdDevice 0.01、iManufacturer "PIXELA CORPORATION"、
+  iProduct "PIXELA HDTV Capture USB Device"、シリアルなし。
+- 1 インターフェース、alt 2 種、5 エンドポイント（全て wMaxPacketSize 512、USB 2.0 HS）:
 
-| Endpoint | Alt 0 | Alt 1 | Role |
+| エンドポイント | Alt 0 | Alt 1 | 役割 |
 |---|---|---|---|
-| EP1 OUT (0x01) | bulk | bulk | FX2 control commands |
-| EP1 IN (0x81) | bulk | interrupt | FX2 control responses |
-| EP2 IN (0x82) | bulk | bulk | TS stream (AES-CTR encrypted) |
-| EP6 IN (0x86) | bulk | interrupt | FPGA command responses |
-| EP8 OUT (0x08) | bulk | bulk | FPGA bitstream upload + FPGA commands |
+| EP1 OUT (0x01) | bulk | bulk | FX2 制御コマンド |
+| EP1 IN (0x81) | bulk | interrupt | FX2 制御の応答 |
+| EP2 IN (0x82) | bulk | bulk | TS ストリーム（AES-CTR 暗号化） |
+| EP6 IN (0x86) | bulk | interrupt | FPGA コマンドの応答 |
+| EP8 OUT (0x08) | bulk | bulk | FPGA ビットストリーム投入＋FPGA コマンド |
 
-No kernel driver claims the device; it is driven entirely from userland
-(libusb / usbfs).
+カーネルドライバには掴まれず、ユーザランド（usbfs）から直接駆動する。
 
-## Layers
+## 層構造
 
-### 1. FX2 control (EP1 OUT / 0x81 IN) — code + pix-userland verified
+### 1. FX2 制御（EP1 OUT / 0x81 IN）— コード確認＋pix-userland で実機動作
 
-Request frame: `[op, seq, param LE32, payload...]`, 64-byte responses.
-Ops used by pix-userland's `pixy_power` / `simple`: 2, 5, 7 (GPIO read),
-8, 9, 10, 11, 12 — power rails, GPIO, FPGA-config start/stop only.
-**There is no card operation in the FX2 command set.**
+要求フレーム: `[op, seq, param LE32, payload...]`、応答は 64 バイト。
+pix-userland の `pixy_power` / `simple` が使う op は 2, 5, 7（GPIO 読み）、
+8, 9, 10, 11, 12 — 電源・GPIO・FPGA コンフィグの開始／終了だけ。
+**FX2 の命令セットにカード操作はない。**
 
-### 2. FPGA configuration — pix-userland verified on DT181
+### 2. FPGA コンフィグ — pix-userland で DT181 実機動作
 
-- The FPGA is an Altera Cyclone. Its bitstream (699,673 bytes in the
-  pix-userland bundle) is bit-expanded before upload: each bit becomes a
-  2-byte pair `(value, value | 2)` — data plus clock — a 16x expansion,
-  streamed out EP8 in chunks between FX2 ops 10 and 11/12 + GPIO toggles.
-- The official library's `_FPGAConfigDataExpander` implements exactly this
-  expansion (bit 1 → bytes `01 03`, bit 0 → `00 02`), and
-  `_FX2_FPGAConfigStart` sends the same 6-byte op-10 command pix-userland
-  uses (**code**, DT141 binary; the function is byte-identical in DT181's).
+- FPGA は Altera Cyclone。ビットストリーム（バンドル内 699,673 バイト）は
+  投入前にビット展開する: 1 ビットを 2 バイト組 `(値, 値 | 2)`
+  （データ＋クロック）に展開して 16 倍化し、FX2 の op 10 と op 11/12＋GPIO
+  操作の間に EP8 へチャンクで流す。
+- 公式ライブラリの `_FPGAConfigDataExpander` がまさにこの展開で
+  （ビット 1 → `01 03`、0 → `00 02`）、`_FX2_FPGAConfigStart` は
+  pix-userland と同じ先頭 0x0a の 6 バイトコマンドを送る
+  （コード確認、DT141 のバイナリ。この関数は DT181 側とバイト同一）。
 
-### 3. FPGA command channel (EP8 OUT / 0x86 IN) — pix-userland verified
+### 3. FPGA コマンドチャンネル（EP8 OUT / 0x86 IN）— pix-userland で実機動作
 
-Packet framing (`command()` in pix-userland protocol.c, MackPacketFPGA in the
-official library): `[flags, seq, op, length LE32, checksum, payload...]`.
-Flags: 0x80 = AES-CTR encrypted payload, 0x40 = random nonce present.
-Known ops (pix-userland): 0x00/0x01 session handshake, 0x04 certify,
-0x10 start, 0x11 stop, 0x80 status, 0x90 tuner-init sequence.
+パケット形式（pix-userland protocol.c の `command()`、公式の MackPacketFPGA）:
+`[flags, seq, op, 長さ LE32, チェックサム, payload...]`。
+flags: 0x80 = ペイロードを AES-CTR 暗号化、0x40 = ランダム nonce 付き。
+既知の op（pix-userland）: 0x00/0x01 セッションハンドシェイク、0x04 certify、
+0x10 開始、0x11 停止、0x80 ステータス、0x90 チューナー初期化列。
 
-### 4. Session — pix-userland verified
+### 4. セッション — pix-userland で実機動作
 
-After FPGA configuration: RSA-1024 legacy handshake (op 0 returns a 4-byte
-challenge class value; op 1 carries the encrypted session material using the
-bundle's 16-byte bootstrap), then `pixy_certify`. The session peer is the
-configured FPGA — even authentication does not exist before the bitstream is
-loaded. TS transfer then runs AES-CTR with rotating key tables.
-Broadcast descrambling (B-CAS/MULTI2) is **not** done in software: the FPGA
-uses the card in the device's own slot.
+FPGA コンフィグ後に RSA-1024 の旧式ハンドシェイク（op 0 で 4 バイトの
+チャレンジ系の値、op 1 でバンドルの bootstrap 16 バイトを使った
+セッション素材の交換）を行い、`pixy_certify` まで進める。
+認証の相手はコンフィグ済みの FPGA で、ビットストリーム投入前には
+セッション自体が存在しない。TS 転送は AES-CTR＋鍵テーブルの回転。
+放送のスクランブル解除（B-CAS/MULTI2）はソフト側では行わず、FPGA が
+本体スロットのカードを使って処理する。
 
-### 5. FPGA library decryption (how the bitstream is stored) — code
+### 5. FPGA ライブラリの復号（ビットストリームの格納形式）— コード確認
 
-In the official app the bitstream ships as an encrypted "library":
-AES-128 ECB (VenusAES mode 1; mode 0 is CTR) via `_CC_FPGACodeDecrypt`.
-The 16-byte key is **not** in the app: `getCipherInfoForLibrary:` fetches it
-from the device (MC_IOControl cmd 0xbc6 → `_FPGA_ControlMain` →
-`CycloneFPGA_GetCipherInfo`). Because the ciphertext is one fixed blob for
-all users and the returned bytes are used verbatim as the AES key, the key
-must be factory-fixed per model (**deduced**). pix-userland sidesteps this by
-shipping the already-decrypted bitstream in its bundle.
+公式アプリではビットストリームは暗号化「ライブラリ」として格納される:
+AES-128 ECB（VenusAES の mode 1。mode 0 は CTR）、中核は
+`_CC_FPGACodeDecrypt`。鍵 16 バイトはアプリ内には無く、
+`getCipherInfoForLibrary:` が機器から取得する
+（MC_IOControl 0xbc6 → `_FPGA_ControlMain` → `CycloneFPGA_GetCipherInfo`）。
+暗号文が全ユーザー共通の固定データで、返ってきたバイト列がそのまま
+AES 鍵になる以上、鍵はモデルごとに工場固定でなければならない（推論）。
+pix-userland は復号済みのビットストリームをバンドルに同梱して回避している。
 
-## Direct B-CAS access — code (official library), not yet run by us
+## B-CAS への直接アクセス — コード確認（自前では未実行）
 
-- `_CycloneFPGA_SendBCASCommand` is a raw APDU relay: caller bytes are wrapped
-  by MackPacketFPGA and sent over the FPGA command channel; the response
-  payload is copied back out.
-- Official use: `_B_CAS_GetCardInfo` builds the 5-byte APDU
-  `90 32 00 00 00` (B-CAS CLA 0x90, INS 0x32 = card info) and parses the
-  response. `_FPGA_ControlMain` also has a dispatch case passing
-  caller-supplied buffers straight to SendBCASCommand, so the official stack
-  exposes generic APDU relay to the app layer.
-- pix-userland does **not** implement this command. The transport it needs
-  (FPGA config + session) already exists there.
-- Minimum sequence for card access: **bitstream upload → session → BCAS
-  command**. Card access without loading the FPGA firmware is not possible:
-  the relay is an FPGA-channel command and the FX2 has no card op.
-  Tuner init / tuning is probably unnecessary for card-info-class access
-  (**deduced**, unverified).
-- Unverified: the exact MackPacketFPGA op/framing for the BCAS command;
-  whether the relay is usable before/after tuning; whether host-relayed ECM
-  contends with the FPGA's own card use during descrambling.
+- `_CycloneFPGA_SendBCASCommand` は生 APDU のリレーそのもの:
+  呼び出し側のバイト列を MackPacketFPGA で包んで FPGA コマンドチャンネルに
+  流し、応答ペイロードをそのまま返す。
+- 公式の使用例: `_B_CAS_GetCardInfo` が 5 バイトの APDU
+  `90 32 00 00 00`（B-CAS 独自 CLA 0x90、INS 0x32 = カード情報取得）を
+  組み立ててこのリレーで送り、応答を解析する。`_FPGA_ControlMain` の
+  分岐にも、呼び出し側のバッファをそのまま SendBCASCommand に渡す
+  ケースがあり、公式スタック自体がアプリ層への汎用 APDU リレーを
+  公開している。
+- pix-userland はこのコマンドを未実装。必要な下回り（FPGA コンフィグ＋
+  セッション）は pix-userland 側に揃っている。
+- カードアクセスの最小手順は **ビットストリーム投入 → セッション →
+  BCAS コマンド**。ファームウェア投入なしにカードだけ触ることはできない
+  （リレーは FPGA チャンネルのコマンドで、FX2 にカード op がないため）。
+  カード情報の読み取り程度なら選局（チューナー初期化・チューニング）は
+  不要なはず（推論、未確認）。
+- 未確認: BCAS コマンドの MackPacketFPGA 側の正確な op／フレーミング、
+  チューニング前後でのリレーの可否、視聴中にホスト側リレーで ECM を
+  送ると FPGA 側のカード使用と競合するか。
 
-## DT141 vs DT181 — code
+## DT141 と DT181 の関係 — コード確認
 
-All 80 FPGA/USB functions in PDLayerPixy were compared at machine-code level:
-41 are byte-identical, including every core load-path function
-(`FPGAConfig`, `FPGAConfigDataExpander`, `FX2_FPGAConfigStart/End`,
-`FX2_FPGA_ConfigDataDownload`, `MCUSBConfigDataWriteDataSync`,
-`MackPacketFPGA`, `CC_FPGACodeDecrypt`); the rest differ only in call/jump
-displacement bytes (normalized disassembly identical, including the 2,365-byte
-`FPGA_ControlMain`). DT141's FPGA load path is the same code as DT181's.
-DT141's USB ID and bitstream remain unknown (no unit).
+PDLayerPixy の FPGA/USB 関連 80 関数を機械語レベルで比較した:
+41 関数がバイト完全一致で、FPGA 投入の中核は全部含まれる
+（`FPGAConfig`、`FPGAConfigDataExpander`、`FX2_FPGAConfigStart/End`、
+`FX2_FPGA_ConfigDataDownload`、`MCUSBConfigDataWriteDataSync`、
+`MackPacketFPGA`、`CC_FPGACodeDecrypt`）。残りも差分は呼び出し／ジャンプの
+相対アドレス 3〜12 バイトだけで、正規化した逆アセンブルは全サンプル一致
+（最大の `FPGA_ControlMain` 2,365 バイトを含む）。DT141 の FPGA 投入経路は
+DT181 と同一コード。DT141 の USB ID とビットストリームは実機が無く不明。

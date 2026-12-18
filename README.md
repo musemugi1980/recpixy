@@ -1,50 +1,65 @@
 # recpixy
 
-Verification tool for Pixela's "Pixy"-generation USB TV tuners — primarily the
-PIX-DT181-PU0, with the PIX-DT141-PU0 in scope (its FPGA load path is the same
-machine code as the DT181's).
+ピクセラの「Pixy」世代 USB テレビチューナー（PIX-DT181-PU0 / PIX-DT141-PU0）を
+Linux で使うための開発用コマンドです。
+Go だけで書いた 1 つのバイナリで、cgo・libusb を使わず、Linux の `usbfs` で
+機器を直接操作します。
 
-The goal is to verify, on real hardware, the pieces needed before integrating
-this device family into px4_drv:
+rechz2w / recgvmvpfz と同じ位置づけの開発用コマンドで、ふつうの録画ソフトでは
+なく、機器の起動（FPGA へのビットストリーム投入）・セッション確立・選局・
+ストリーム開始・B-CAS カードアクセスを 1 つずつ確かめるためのものです。
 
-1. FPGA bitstream load and session establishment (power sequence, RSA/AES
-   handshake, certify)
-2. Direct B-CAS access through the device's own APDU relay command
-   (`CycloneFPGA_SendBCASCommand` in the official stack)
-3. Tuning and TS reception
+## 対応機種
 
-Planned subcommands (following the recgvmvpfz layout):
+| 機種 | USB ID | 放送波 | B-CAS | 詳細・動作確認 |
+|---|---|---|---|---|
+| PIX-DT181-PU0 | `06b8:102b` | 地デジ＋BS＋110度CS（1 チューナー） | 本体のスロット | 下の「実機確認の結果」 |
+| PIX-DT141-PU0 | 不明 | 地デジのみ | 本体のスロット | 実機なし。公式ライブラリの FPGA 投入コードが DT181 と同一であることを機械語レベルで確認済み |
 
-- `probe` — enumerate the device, read FX2/FPGA status
-- `card` — B-CAS card info and generic APDU relay via the FPGA command channel
-- `record` — tune and record TS
+## 参考にしたプロジェクト
 
-## Devices
+- pix-userland（DT181 / DT295 のユーザランド実装）: [Khronos31/pix-userland](https://github.com/Khronos31/pix-userland)
+  - DT181 のプロトコル・暗号（protocol.c / crypto.c / transport.c）の出典
+- 公式 StationTV LE for Mac の PDLayerPixy.framework（静的解析）
+  - FPGA 投入経路、B-CAS リレーコマンド、ライブラリ復号方式の確認に使用
 
-| Model | USB ID | Bands | Status |
-|---|---|---|---|
-| PIX-DT181-PU0 | 06b8:102b | Terrestrial + BS + 110°CS | Real unit on hand |
-| PIX-DT141-PU0 | unknown | Terrestrial only | No unit; host-library code verified identical to DT181 |
+## 必要なもの
 
-## Firmware
+- pix-userland のファームウェアバンドル `dt181.bin`
+  （形式 P181A1、699,773 バイト = FPGA ビットストリーム 699,673 ＋ bootstrap 16 ＋ validation 64）
+  - ファームウェアはメーカー由来の素材なので、このリポジトリには含めていません。
+    実行時にファイルで渡します。
+- B-CAS カード（本体のスロットに 1 枚）
 
-The FPGA bitstream is not part of this repository. Use the pix-userland
-firmware bundle `dt181.bin` (format P181A1, 699,773 bytes = FPGA bitstream
-699,673 + bootstrap 16 + validation 64), supplied at runtime.
+## ビルド（予定）
 
-## References
+```bash
+go build -o recpixy ./cmd/recpixy
+go test ./...
+```
 
-- `docs/PROTOCOL.md` — wire protocol and B-CAS relay findings
-- `docs/VERIFICATION.md` — verification plan and progress
-- pix-userland (Khronos31) — DT181 userland stack this work builds on
-  (protocol.c / crypto.c / transport.c)
-- Official StationTV LE for Mac PDLayerPixy.framework — static analysis
-  (function-level comparison and disassembly notes)
+## 使い方（予定）
 
-## Status
+```text
+recpixy probe   [共通]
+recpixy card    [共通] [--apdu HEX]
+recpixy tune    --channel N [共通]
+recpixy record  --channel N --out FILE [共通] [--duration SEC]
 
-Documentation only so far. Implementation language and layout are not fixed
-yet (candidates: C reusing the pix-userland stack, or a Go port in the style
-of recgvmvpfz).
+共通のフラグ:
+  --firmware FILE   ファームウェアバンドル（dt181.bin）の場所
+  --debug           USB 転送の記録を stderr に出す
+  --device PATH     機器ファイル（/dev/bus/usb/BBB/DDD）。空なら自動で探す
+```
 
-Private repository; not for redistribution.
+## 実機確認の結果
+
+- 2026-12-18: PIX-DT181-PU0 の実機を （）で確認。
+  `06b8:102b` で列挙、デスクリプタは docs/PROTOCOL.md に記録。
+  カーネルドライバには掴まれず、usbfs から素で触れる状態。
+- プロトコルの静的解析（公式ライブラリの逆アセンブル）は docs/PROTOCOL.md、
+  動作確認の手順と記録は docs/NOTES.md。
+
+## 状態
+
+ドキュメントのみ。実装はこれからです。
