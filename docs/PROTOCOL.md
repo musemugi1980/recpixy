@@ -58,16 +58,23 @@ FPGA コンフィグ後に RSA-1024 の旧式ハンドシェイク（op 0 で 4 
 放送のスクランブル解除（B-CAS/MULTI2）はソフト側では行わず、FPGA が
 本体スロットのカードを使って処理する。
 
-### 5. FPGA ライブラリの復号（ビットストリームの格納形式）— コード確認
+### 5. ビットストリームの格納形式と「ライブラリ復号」の正体 — コード確認＋実機確認
 
-公式アプリではビットストリームは暗号化「ライブラリ」として格納される:
-AES-128 ECB（VenusAES の mode 1。mode 0 は CTR）、中核は
-`_CC_FPGACodeDecrypt`。鍵 16 バイトはアプリ内には無く、
-`getCipherInfoForLibrary:` が機器から取得する
-（MC_IOControl 0xbc6 → `_FPGA_ControlMain` → `CycloneFPGA_GetCipherInfo`）。
-暗号文が全ユーザー共通の固定データで、返ってきたバイト列がそのまま
-AES 鍵になる以上、鍵はモデルごとに工場固定でなければならない（推論）。
-pix-userland は復号済みのビットストリームをバンドルに同梱して回避している。
+ビットストリームは暗号化されておらず、DT181 の PDLayerPixy 内に
+**Base64 テキストで埋め込まれている**（ファイルオフセット 0x37ac59、
+932,900 文字 → 699,673 バイト、pix-userland バンドルの fpga セクションと
+バイト単位で一致。DT141 版にも同一 blob がオフセット 0x271aa0 にある）。
+公式アプリは起動時にこれをデコードしてそのまま投入する。
+
+一方 `decipherLibraryData:` / `_CC_FPGACodeDecrypt`（AES-128 ECB）による
+「ライブラリ復号」の対象はビットストリームではなく、**コーデック
+プラグインの実行ファイル**（AACDec / VideoDec 等 5 本）だった。
+鍵 16 バイトは `getCipherInfoForLibrary:` が機器から取得する
+（MC_IOControl 0xbc6 → `_FPGA_ControlMain` → GetCipherInfo = op 0x0c、
+ペイロードなしで 16 バイト応答）。チューナーがライセンスドングルを
+兼ねる設計で、鍵取得は FPGA 起動後にしか成功しない（実機確認:
+投入前の op 0x0c はタイムアウト）。詳細は
+~/workspace/pix-dt181/FIRMWARE_FREE_ANALYSIS.md。
 
 ## B-CAS への直接アクセス — 実機確認（2026-12-18、recpixy）
 

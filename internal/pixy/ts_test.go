@@ -149,3 +149,44 @@ func TestTSDecoderSynthetic(t *testing.T) {
 		t.Errorf("数え: %+v", d.Stats)
 	}
 }
+
+// 同期が外れた入力（先頭が 0x47 でない塊）でも panic せず、
+// 再同期して処理が続くことの回帰テスト。実機の長時間録画で踏んだ
+// 「packet を 188 バイトに切ったまま再同期走査して範囲外」対策。
+func TestTSDecoderResyncNoPanic(t *testing.T) {
+	d, err := NewTSDecoder(make([]byte, 32), func(p []byte) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 0x47 でないゴミ 500 バイト + 同期の取れた通常パケット 4 つ。
+	garbage := bytes.Repeat([]byte{0x11}, 500)
+	var stream []byte
+	stream = append(stream, garbage...)
+	for i := 0; i < 4; i++ {
+		pkt := make([]byte, tsSize)
+		pkt[0] = 0x47
+		pkt[1] = 0x40
+		pkt[3] = 0x10
+		stream = append(stream, pkt...)
+	}
+	if err := d.Feed(stream); err != nil {
+		t.Fatalf("Feed: %v", err)
+	}
+	if d.Stats.Resync == 0 {
+		t.Error("Resync が数えられていない")
+	}
+	// 小さい塊に分けて入れても panic しないこと。
+	d2, err := NewTSDecoder(make([]byte, 32), func(p []byte) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < len(stream); i += 100 {
+		end := i + 100
+		if end > len(stream) {
+			end = len(stream)
+		}
+		if err := d2.Feed(stream[i:end]); err != nil {
+			t.Fatalf("Feed(分割 %d): %v", i, err)
+		}
+	}
+}

@@ -79,6 +79,34 @@ func Parse(data []byte) (*Bundle, error) {
 	return b, nil
 }
 
+// Pack は Bundle を P181A1 形式のバイト列に戻す
+// （firmware_bundle.py の pack_dt181 と同じ並び）。
+// 各セクションの大きさと SHA-256 が manifest と合わないものは受け付けない。
+func Pack(b *Bundle) ([]byte, error) {
+	sections := [][]byte{b.FPGA, b.Bootstrap, b.Validation}
+	for i, want := range sectionHashes {
+		body := sections[i]
+		if len(body) != want.size {
+			return nil, fmt.Errorf("セクション %s の長さが違う: %d (期待 %d)", want.name, len(body), want.size)
+		}
+		sum := sha256.Sum256(body)
+		if hex.EncodeToString(sum[:]) != want.sha {
+			return nil, fmt.Errorf("セクション %s の SHA-256 が manifest と合わない", want.name)
+		}
+	}
+	out := make([]byte, 0, BundleSize)
+	out = append(out, magic...)
+	var lb [4]byte
+	for _, body := range sections {
+		binary.LittleEndian.PutUint32(lb[:], uint32(len(body)))
+		out = append(out, lb[:]...)
+	}
+	for _, body := range sections {
+		out = append(out, body...)
+	}
+	return out, nil
+}
+
 // Load はファイルからバンドルを読む。
 func Load(path string) (*Bundle, error) {
 	data, err := os.ReadFile(path)

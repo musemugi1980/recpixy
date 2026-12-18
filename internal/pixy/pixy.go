@@ -133,6 +133,40 @@ func (d *Device) gpioWrite(g [2]byte) error {
 
 func sleepMS(ms int) { time.Sleep(time.Duration(ms) * time.Millisecond) }
 
+// PowerRails は Power の前半だけを行う: 電源投入と GPIO の初期操作までで、
+// FPGA コンフィグ開始（simple 8/10）もビットストリーム投入もしない。
+// 基板上のフラッシュから FPGA が自己構成するかどうかの確認用。
+func (d *Device) PowerRails() error {
+	d.powered = true
+	z := []byte{0}
+	if err := d.simple(2, 1, z); err != nil {
+		return err
+	}
+	if err := d.simple(9, 0, nil); err != nil {
+		return err
+	}
+	g, err := d.gpioRead()
+	if err != nil {
+		return err
+	}
+	g[1] &= 0x74
+	if err := d.gpioWrite(g); err != nil {
+		return err
+	}
+	sleepMS(200)
+	g[1] |= 8
+	if err := d.gpioWrite(g); err != nil {
+		return err
+	}
+	sleepMS(5)
+	g[0] |= 1
+	if err := d.gpioWrite(g); err != nil {
+		return err
+	}
+	sleepMS(15)
+	return nil
+}
+
 // Power は FPGA へビットストリームを投入する（protocol.c の pixy_power）。
 // fw はバンドルの fpga セクション（699,673 バイト）そのもの。
 func (d *Device) Power(fw []byte) error {
@@ -413,6 +447,15 @@ func (d *Device) Stop() error {
 	}
 	d.Streaming = false
 	_, err := d.Command(0x11, nil, 0xc0)
+	return err
+}
+
+// ECMSearchMode は ECM 探索モードの設定（FPGA コマンド op 0x20、1 バイト）。
+// 公式ライブラリの _CycloneFPGA_SetECMSearchMode。アプリ層が渡したバイトを
+// そのまま送る設計で、値の意味はアプリ側の決め事（未検証）。
+// 0 で探索を止めれば、カード挿入のままスクランブル解除が止まる可能性がある。
+func (d *Device) ECMSearchMode(mode byte) error {
+	_, err := d.Command(0x20, []byte{mode}, 0xc0)
 	return err
 }
 

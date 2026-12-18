@@ -4,7 +4,8 @@
 // recpixy はピクセラの Pixy 世代 USB チューナー（PIX-DT181-PU0）を
 // Linux で使う開発用コマンド。純正ソフトの手順を usbfs で直接操作する。
 // ファームウェアはメーカー由来なので同梱せず、pix-userland の
-// バンドル dt181.bin をフラグで渡す。
+// バンドル dt181.bin をフラグで渡すか、--app で公式アプリ
+// StationTV LE.app から素材を組み立てる。
 package main
 
 import (
@@ -12,6 +13,7 @@ import (
 	"fmt"
 	"os"
 
+	"recpixy/internal/appassets"
 	"recpixy/internal/bundle"
 	"recpixy/internal/pixy"
 	"recpixy/internal/usbfs"
@@ -25,6 +27,8 @@ const usage = `使い方:
 
 共通のフラグ:
   --firmware FILE  ファームウェアバンドル（dt181.bin）の場所（既定 dt181.bin）
+  --app DIR        公式アプリ StationTV LE.app の場所。指定時は --firmware の
+                   代わりにアプリから素材を組み立てる
   --debug          USB 転送の記録を stderr に出す
   --device PATH    機器ファイル（/dev/bus/usb/BBB/DDD）。空なら自動で探す
 
@@ -37,12 +41,14 @@ var dt181ID = usbfs.ID{Vendor: 0x06b8, Product: 0x102b}
 type commonFlags struct {
 	device   string
 	firmware string
+	app      string
 	debug    bool
 }
 
 func addCommon(fs *flag.FlagSet) *commonFlags {
 	c := &commonFlags{}
 	fs.StringVar(&c.firmware, "firmware", "dt181.bin", "ファームウェアバンドルの場所")
+	fs.StringVar(&c.app, "app", "", "公式アプリ StationTV LE.app の場所")
 	fs.BoolVar(&c.debug, "debug", false, "USB 転送の記録を stderr に出す")
 	fs.StringVar(&c.device, "device", "", "機器ファイルの場所")
 	return c
@@ -125,8 +131,12 @@ func newPixy(dev *usbfs.Device, debug bool) *pixy.Device {
 	return d
 }
 
-// loadBundle は --firmware のバンドルを読む。
+// loadBundle は素材を用意する。--app があれば公式アプリから組み立て、
+// 無ければ --firmware のバンドルを読む。
 func loadBundle(c *commonFlags) (*bundle.Bundle, error) {
+	if c.app != "" {
+		return appassets.BuildBundle(c.app)
+	}
 	return bundle.Load(c.firmware)
 }
 

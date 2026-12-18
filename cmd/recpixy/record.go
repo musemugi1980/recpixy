@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"recpixy/internal/bcas"
+	"recpixy/internal/parity"
 	"recpixy/internal/pixy"
 )
 
@@ -27,11 +28,17 @@ func cmdRecord(args []string) error {
 	out := fs.String("out", "-", "出力先ファイル（\"-\" は標準出力）")
 	duration := fs.Int("duration", 10, "録画秒数（0 なら Ctrl-C まで）")
 	bcasTest := fs.Bool("bcas-test", false, "録画中に B-CAS リレーを叩く（カード情報は 2 秒ごと、ECM は 1 回）")
+	raw := fs.Bool("raw", false, "カードが無くても録画する（FPGA が解除できないので、スクランブルされたままの生 TS になる）")
+	ecmSearch := fs.Int("ecm-search", -1, "ECM 探索モード（op 0x20）に送るバイト。-1 なら送らない（実験用）")
+	parityFix := fs.Bool("parity-fix", false, "生 TS のスクランブルフラグ（偶奇）を、ECM をカードへリレーして得た鍵の試し復号で確定し、元の値に書き戻して出す（--ecm-search 1 と併用）")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *channel == "" {
 		return fmt.Errorf("--channel が必要です")
+	}
+	if *parityFix && *ecmSearch < 1 {
+		return fmt.Errorf("--parity-fix は --ecm-search 1（ECM 探索オフ＝生 TS）と併用してください")
 	}
 	b, err := loadBundle(c)
 	if err != nil {
@@ -48,13 +55,28 @@ func cmdRecord(args []string) error {
 	}
 	defer d.Shutdown()
 
+	// --parity-fix では、MULTI2 の初期値（システム鍵と CBC 初期値）が
+	// まず要るので、選局前に INT をリレーして読んでおく。
+	var cardInit bcas.CardInit
+	if *parityFix {
+		resp, err := d.BCAS(bcas.INTAPDU)
+		if err != nil {
+			return fmt.Errorf("INT のリレー: %w", err)
+		}
+		ci, err := bcas.ParseINT(resp)
+		if err != nil {
+			return fmt.Errorf("INT の応答: %w", err)
+		}
+		cardInit = ci
+	}
+
 	ch, status, hz, err := tuneTo(d, *channel)
 	if err != nil {
 		return err
 	}
 	printLock(ch, hz, status)
-	if len(status) > 3 && status[3] == 0 {
-		return fmt.Errorf("B-CAS カードが入っていません")
+	if len(status) > 3 && status[3] == 0 && !*raw {
+		return fmt.Errorf("B-CAS カードが入っていません（生 TS でよければ --raw）")
 	}
 
 	var w *os.File
@@ -69,6 +91,12 @@ func cmdRecord(args []string) error {
 		w = f
 	}
 
+	if *ecmSearch >= 0 {
+		if err := d.ECMSearchMode(byte(*ecmSearch)); err != nil {
+			return fmt.Errorf("ECM 探索モード設定: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "ECM 探索モードに %d を送った\n", *ecmSearch)
+	}
 	if err := d.FIFOClear(); err != nil {
 		return fmt.Errorf("FIFO クリア: %w", err)
 	}
@@ -89,14 +117,21 @@ func cmdRecord(args []string) error {
 		finder = bcas.NewECMFinder()
 	}
 	var written int64
-	dec, err := pixy.NewTSDecoder(context, func(p []byte) error {
+	outWrite := func(p []byte) error {
 		n, err := w.Write(p)
 		written += int64(n)
 		if err == nil && finder != nil && !finder.Found() {
 			finder.Feed(append([]byte(nil), p[:n]...))
 		}
 		return err
-	})
+	}
+	sink := outWrite
+	var fixer *parity.Fixer
+	if *parityFix {
+		fixer = parity.New(cardInit, d.BCAS, outWrite)
+		sink = fixer.Feed
+	}
+	dec, err := pixy.NewTSDecoder(context, sink)
 	if err != nil {
 		stream.Stop()
 		return err
@@ -156,6 +191,11 @@ loop:
 	if stream.ReapError != nil {
 		return fmt.Errorf("受信: %w", stream.ReapError)
 	}
+	if fixer != nil {
+		if err := fixer.Close(); err != nil {
+			return fmt.Errorf("parity 補正の書き出し: %w", err)
+		}
+	}
 	st := dec.Stats
 	fmt.Fprintf(os.Stderr,
 		"書いたバイト数: %d（パケット %d、鍵テーブル %d、鍵切替 %d、待ち %d、再同期 %d、URB エラー %d、捨てた塊 %d）\n",
@@ -164,6 +204,12 @@ loop:
 	if *bcasTest {
 		fmt.Fprintf(os.Stderr, "BCAS テスト: 成功 %d、失敗 %d、ECM %s\n",
 			bt.ok, bt.ng, bt.ecmSummary())
+	}
+	if fixer != nil {
+		st := fixer.Stats()
+		fmt.Fprintf(os.Stderr,
+			"parity 補正: 確定 %t、切替 %d 回、書き戻し %d パケット、未確定のまま %d、ECM リレー 成功 %d / 失敗 %d\n",
+			st.Anchored, st.Flips, st.Relabeled, st.Uncertain, st.RelayOK, st.RelayNG)
 	}
 	return nil
 }

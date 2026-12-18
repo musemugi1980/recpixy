@@ -200,18 +200,20 @@ func (d *TSDecoder) feedPart(p []byte) error {
 	for len(d.buffer)-off >= tsSize {
 		packet := d.buffer[off : off+tsSize]
 		if packet[0] != 0x47 {
-			// 同期の取り直し: 188 間隔で 0x47 が 3 つ並ぶ場所を探す
-			rest := len(d.buffer) - off
+			// 同期の取り直し: 188 間隔で 0x47 が 3 つ並ぶ場所を探す。
+			// C では packet がバッファ全体を指すので、走査は残り全体に対して行う
+			// （188 バイトに切った packet で走査すると範囲外になる）。
+			rest := d.buffer[off:]
 			i := 1
-			for i+376 < rest {
-				if packet[i] == 0x47 && packet[i+188] == 0x47 && packet[i+376] == 0x47 {
+			for i+376 < len(rest) {
+				if rest[i] == 0x47 && rest[i+188] == 0x47 && rest[i+376] == 0x47 {
 					break
 				}
 				i++
 			}
-			if i+376 >= rest {
-				if rest > 376 {
-					i = rest - 376
+			if i+376 >= len(rest) {
+				if len(rest) > 376 {
+					i = len(rest) - 376
 				} else {
 					i = 0
 				}

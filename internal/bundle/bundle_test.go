@@ -40,6 +40,36 @@ func TestParseRealBundle(t *testing.T) {
 	}
 }
 
+func TestPackRoundTrip(t *testing.T) {
+	path := realBundlePath()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Skipf("実バンドルが無いので skip: %v", err)
+	}
+	b, err := Parse(data)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	packed, err := Pack(b)
+	if err != nil {
+		t.Fatalf("Pack: %v", err)
+	}
+	if len(packed) != len(data) {
+		t.Fatalf("Pack の大きさ = %d (期待 %d)", len(packed), len(data))
+	}
+	for i := range data {
+		if packed[i] != data[i] {
+			t.Fatalf("Pack が実バンドルと違う (offset %d)", i)
+		}
+	}
+}
+
+func TestPackRejects(t *testing.T) {
+	if _, err := Pack(&Bundle{}); err == nil {
+		t.Error("空のセクションを受け付けてしまった")
+	}
+}
+
 func TestParseRejects(t *testing.T) {
 	if _, err := Parse([]byte("short")); err == nil {
 		t.Error("短い入力を受け付けてしまった")
