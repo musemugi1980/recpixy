@@ -1,0 +1,7 @@
+# Firmware bundles are manufacturer-derived; never commit them.
+*.bin
+firmware/
+# Captures and recordings
+*.ts
+*.log
+/recorded/
