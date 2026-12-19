@@ -63,7 +63,7 @@ func synthPMT(withCA bool) []byte {
 
 // synthECM は中身が実機 APDU の中身と一致する ECM セクション。
 func synthECM(t *testing.T) []byte {
-	apdu := mustHex(t, capturedECMAPDU)
+	apdu := mustHex(t, sampleECMAPDU)
 	content := apdu[5 : len(apdu)-1]
 	body := []byte{0x01, 0x02, 0x03, 0x04, 0x05} // セクション先頭 8 バイトの残り
 	body = append(body, content...)
@@ -97,7 +97,7 @@ func TestECMFinderFindsECM(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildECMAPDU: %v", err)
 	}
-	if want := mustHex(t, capturedECMAPDU); !bytes.Equal(apdu, want) {
+	if want := mustHex(t, sampleECMAPDU); !bytes.Equal(apdu, want) {
 		t.Errorf("APDU = %x\n期待 = %x", apdu, want)
 	}
 }

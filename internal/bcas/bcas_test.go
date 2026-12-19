@@ -15,18 +15,20 @@ func mustHex(t *testing.T, s string) []byte {
 	return b
 }
 
-// 実機で取れた ECM の往復（アイドル状態のカード、2026-12-18）。
+// ECM の往復とカード情報の応答のサンプル。形は実機の応答に合わせたが、
+// ECM の中身、鍵、カード ID は実物ではなくダミーの値にしてある
+// （実カードの ID や鍵をリポジトリに残さないため）。
 // APDU は section[8:len-4] を中身にしたもので、応答の返り値は 0x0800、
 // odd/even の鍵つき、SW は 9000。
 const (
-	capturedECMAPDU = "903400001e001e01754efa33f6f3fd9a27f03424646552a0e39b8709927dcc1a1ff97800"
-	capturedECMResp = "00150000080001020304050607081112131415161718019000"
-	// 実機で取れたカード情報の応答。番号は 1 件。
-	capturedCardInfoResp = "000f00002100014d03000102030405d1759000"
+	sampleECMAPDU = "903400001e001e01000102030405060708090a0b0c0d0e0f101112131415161718191a00"
+	sampleECMResp = "0015000008000102030405060708111213141516171801019000"
+	// カード情報の応答のサンプル。番号は 1 件。
+	sampleCardInfoResp = "000f00002100014d03000102030405d1759000"
 )
 
-func TestBuildECMAPDUFromCapturedContent(t *testing.T) {
-	apdu := mustHex(t, capturedECMAPDU)
+func TestBuildECMAPDUFromSampleContent(t *testing.T) {
+	apdu := mustHex(t, sampleECMAPDU)
 	content := apdu[5 : len(apdu)-1]
 	// 中身の前後に見出し 8 バイトと CRC 4 バイトを付けた合成セクションから
 	// 組み直すと、実機で送った APDU と一致するはず。
@@ -68,8 +70,8 @@ func TestBuildECMAPDUErrors(t *testing.T) {
 	}
 }
 
-func TestParseECMResponseCaptured(t *testing.T) {
-	resp := mustHex(t, capturedECMResp)
+func TestParseECMResponseSample(t *testing.T) {
+	resp := mustHex(t, sampleECMResp)
 	ans, err := ParseECMResponse(resp)
 	if err != nil {
 		t.Fatalf("ParseECMResponse: %v", err)
@@ -109,8 +111,8 @@ func TestParseECMResponseNoKeys(t *testing.T) {
 	}
 }
 
-func TestParseCardInfoCaptured(t *testing.T) {
-	resp := mustHex(t, capturedCardInfoResp)
+func TestParseCardInfoSample(t *testing.T) {
+	resp := mustHex(t, sampleCardInfoResp)
 	info, err := ParseCardInfo(resp)
 	if err != nil {
 		t.Fatalf("ParseCardInfo: %v", err)

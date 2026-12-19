@@ -54,7 +54,7 @@ recpixy record  --channel N --out FILE [共通] [--duration SEC]
 
 ## 実機確認の結果
 
-- 2026-12-18: PIX-DT181-PU0 の実機を （）で確認。
+- 2026-12-18: PIX-DT181-PU0 の実機で確認。
   `06b8:102b` で列挙、デスクリプタは docs/PROTOCOL.md に記録。
   カーネルドライバには掴まれず、usbfs から素で触れる状態。
 - プロトコルの静的解析（公式ライブラリの逆アセンブル）は docs/PROTOCOL.md、

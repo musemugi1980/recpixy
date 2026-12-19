@@ -4,7 +4,7 @@
 **コード確認** = 公式ホストライブラリの機械語を読んだ、
 **推論** = コードからの論理的帰結で未測定。
 
-## USB デバイス（DT181、実機確認 2026-12-18・）
+## USB デバイス（DT181、実機確認 2026-12-18）
 
 - VID:PID `06b8:102b`、bcdDevice 0.01、iManufacturer "PIXELA CORPORATION"、
   iProduct "PIXELA HDTV Capture USB Device"、シリアルなし。
