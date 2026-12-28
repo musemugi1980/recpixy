@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strconv"
 	"time"
 
 	"github.com/musemugi1980/reccommon/bcas"
+	"github.com/musemugi1980/reccommon/isdbt"
 	"recpixy/internal/parity"
 	"recpixy/internal/pixy"
 )
@@ -25,6 +27,7 @@ func cmdRecord(args []string) error {
 	fs := flag.NewFlagSet("record", flag.ContinueOnError)
 	c := addCommon(fs)
 	channel := fs.String("channel", "", "物理チャンネル（例 27、BS15）")
+	freqKHz := fs.Int("freq-khz", 0, "中心周波数の直接指定 (kHz、地デジの UHF チャンネルへ変換。--channel より優先)")
 	out := fs.String("out", "-", "出力先ファイル（\"-\" は標準出力）")
 	duration := fs.Int("duration", 10, "録画秒数（0 なら Ctrl-C まで）")
 	bcasTest := fs.Bool("bcas-test", false, "録画中に B-CAS リレーを叩く（カード情報は 2 秒ごと、ECM は 1 回）")
@@ -33,6 +36,13 @@ func cmdRecord(args []string) error {
 	parityFix := fs.Bool("parity-fix", false, "生 TS のスクランブルフラグ（偶奇）を、ECM をカードへリレーして得た鍵の試し復号で確定し、元の値に書き戻して出す（--ecm-search 1 と併用）")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *freqKHz > 0 {
+		ch, err := isdbt.UHFChannelForFreqKHz(uint32(*freqKHz))
+		if err != nil {
+			return err
+		}
+		*channel = strconv.Itoa(ch)
 	}
 	if *channel == "" {
 		return fmt.Errorf("--channel が必要です")

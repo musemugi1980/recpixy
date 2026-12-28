@@ -3,7 +3,9 @@ package main
 import (
 	"flag"
 	"fmt"
+	"strconv"
 
+	"github.com/musemugi1980/reccommon/isdbt"
 	"recpixy/internal/pixy"
 )
 
@@ -11,8 +13,16 @@ func cmdTune(args []string) error {
 	fs := flag.NewFlagSet("tune", flag.ContinueOnError)
 	c := addCommon(fs)
 	channel := fs.String("channel", "", "物理チャンネル（例 27、BS15）")
+	freqKHz := fs.Int("freq-khz", 0, "中心周波数の直接指定 (kHz、地デジの UHF チャンネルへ変換。--channel より優先)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *freqKHz > 0 {
+		ch, err := isdbt.UHFChannelForFreqKHz(uint32(*freqKHz))
+		if err != nil {
+			return err
+		}
+		*channel = strconv.Itoa(ch)
 	}
 	if *channel == "" {
 		return fmt.Errorf("--channel が必要です")
