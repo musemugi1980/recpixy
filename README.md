@@ -31,25 +31,40 @@ rechz2w / recgvmvpfz と同じ位置づけの開発用コマンドで、ふつ�
     実行時にファイルで渡します。
 - B-CAS カード（本体のスロットに 1 枚）
 
-## ビルド（予定）
+## ビルド
 
 ```bash
 go build -o recpixy ./cmd/recpixy
 go test ./...
 ```
 
-## 使い方（予定）
+## 使い方
 
 ```text
 recpixy probe   [共通]
-recpixy card    [共通] [--apdu HEX]
-recpixy tune    --channel N [共通]
-recpixy record  --channel N --out FILE [共通] [--duration SEC]
+recpixy tune    --channel N | --freq-khz K [共通]
+recpixy record  --channel N | --freq-khz K [共通] [--out FILE] [--duration SEC] [--raw]
+recpixy card    [共通] [--apdu HEX] [--count N]
 
 共通のフラグ:
-  --firmware FILE   ファームウェアバンドル（dt181.bin）の場所
-  --debug           USB 転送の記録を stderr に出す
+  --firmware FILE   ファームウェアバンドル（dt181.bin）の場所（既定 dt181.bin）
+  --app PATH        公式アプリ StationTV LE.app の場所（record / tune / card で使用）
   --device PATH     機器ファイル（/dev/bus/usb/BBB/DDD）。空なら自動で探す
+  --debug           USB 転送の記録を stderr に出す
+
+record のフラグ:
+  --channel CH      物理チャンネル（例 27。BS は BS15 の形。--freq-khz とどちらか必須）
+  --freq-khz K      中心周波数の直接指定（kHz。地デジの UHF チャンネルへ変換）
+  --out FILE        出力先（既定 "-" = 標準出力。進捗は stderr）
+  --duration SEC    録画秒数（既定 10。0 なら Ctrl-C まで）
+  --raw             カードが無くても録画する（スクランブルされたままの生 TS）
+  --bcas-test       録画中に B-CAS リレーを定期的に叩く（診断用）
+  --ecm-search N    ECM 探索モードへ送るバイト（実験用。--parity-fix と併用）
+  --parity-fix      生 TS のスクランブルフラグを試し復号で確定して書き戻す（実験用）
+
+card のフラグ:
+  --apdu HEX        送る APDU（既定はカード情報取得 90 32 00 00 00）
+  --count N         APDU を送る回数（既定 1）
 ```
 
 ## 実機確認の結果
@@ -62,4 +77,6 @@ recpixy record  --channel N --out FILE [共通] [--duration SEC]
 
 ## 状態
 
-ドキュメントのみ。実装はこれからです。
+実装済み。probe / tune / record（B-CAS リレーによる復号つき）/ card が
+PIX-DT181-PU0 の実機で確認済み（上の「実機確認の結果」）。
+転送と TS・B-CAS の共通部は reccommon ライブラリを使います。
