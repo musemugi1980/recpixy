@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"recpixy/internal/usbfs"
+	"github.com/musemugi1980/reccommon/usbfs"
 )
 
 // cmdProbe は機器の列挙と FX2 の GPIO 読みだけを行う。

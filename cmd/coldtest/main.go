@@ -14,7 +14,7 @@ import (
 
 	"recpixy/internal/bundle"
 	"recpixy/internal/pixy"
-	"recpixy/internal/usbfs"
+	"github.com/musemugi1980/reccommon/usbfs"
 )
 
 func main() {

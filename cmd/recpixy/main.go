@@ -16,7 +16,7 @@ import (
 	"recpixy/internal/appassets"
 	"recpixy/internal/bundle"
 	"recpixy/internal/pixy"
-	"recpixy/internal/usbfs"
+	"github.com/musemugi1980/reccommon/usbfs"
 )
 
 const usage = `使い方:
