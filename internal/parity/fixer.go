@@ -17,7 +17,7 @@
 package parity
 
 import (
-	"recpixy/internal/bcas"
+	"github.com/musemugi1980/reccommon/bcas"
 	"recpixy/internal/multi2"
 )
 

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"recpixy/internal/bcas"
+	"github.com/musemugi1980/reccommon/bcas"
 	"recpixy/internal/multi2"
 	"recpixy/internal/parity"
 )

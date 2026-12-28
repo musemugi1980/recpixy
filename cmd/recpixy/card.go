@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"recpixy/internal/bcas"
+	"github.com/musemugi1980/reccommon/bcas"
 )
 
 // cmdCard は FPGA 投入とセッション確立までを行い、B-CAS リレーで

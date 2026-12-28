@@ -7,7 +7,7 @@ import (
 	"os/signal"
 	"time"
 
-	"recpixy/internal/bcas"
+	"github.com/musemugi1980/reccommon/bcas"
 	"recpixy/internal/parity"
 	"recpixy/internal/pixy"
 )
